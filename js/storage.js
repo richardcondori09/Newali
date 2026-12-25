@@ -6,15 +6,18 @@ const Storage = {
     cargarLista() {
         const data = localStorage.getItem('miLista');
         AppState.miLista = data ? JSON.parse(data) : [];
+        const sinStatus = AppState.miLista.some(item => !item.statusAPI);
         AppState.miLista = AppState.miLista.map(item => ({
             ...item,
             estado: item.estado || (item.visto ? CONFIG.ESTADOS.VISTO : CONFIG.ESTADOS.PENDIENTE),
             tipo: item.tipo || CONFIG.TIPOS.ANIME,
-            statusAPI: item.statusAPI || null,
+            anio: item.anio || null,
+            episodios: item.episodios || null,
+            statusAPI: item.statusAPI || CONFIG.STATUS_API.FINALIZADO,
             colaOrden: item.colaOrden || null
         }));
-        
-        let migrados = false;
+
+        let migrados = sinStatus;
         AppState.miLista.forEach(item => {
             if (item.estado === CONFIG.ESTADOS.EN_COLA && !item.colaOrden) {
                 item.colaOrden = item.fechaAgregado || Date.now();
@@ -52,9 +55,57 @@ const Storage = {
         return data ? JSON.parse(data) : [];
     },
 
+    _normalizarItem(item) {
+        const estadosValidos = Object.values(CONFIG.ESTADOS);
+        const statusesValidos = [
+            CONFIG.STATUS_API.EN_EMISION,
+            CONFIG.STATUS_API.FINALIZADO,
+            CONFIG.STATUS_API.PROXIMAMENTE
+        ];
+        const estado = estadosValidos.includes(item.estado)
+            ? item.estado
+            : (item.visto ? CONFIG.ESTADOS.VISTO : CONFIG.ESTADOS.PENDIENTE);
+
+        return {
+            ...item,
+            estado,
+            tipo: item.tipo === CONFIG.TIPOS.PELICULA ? CONFIG.TIPOS.PELICULA : CONFIG.TIPOS.ANIME,
+            anio: item.anio || null,
+            episodios: item.episodios || null,
+            statusAPI: statusesValidos.includes(item.statusAPI) ? item.statusAPI : CONFIG.STATUS_API.FINALIZADO,
+            colaOrden: estado === CONFIG.ESTADOS.EN_COLA
+                ? (item.colaOrden || item.fechaAgregado || Date.now())
+                : (item.colaOrden || null)
+        };
+    },
+
+    _limpiarExtras() {
+        Object.keys(localStorage)
+            .filter(k => k.startsWith('animeExtras_') || k.startsWith('youtubeLinks_') || k.startsWith('themesManuales_'))
+            .forEach(k => localStorage.removeItem(k));
+    },
+
+    _listaDeBackup(data) {
+        if (Array.isArray(data)) return data;
+        if (data && Array.isArray(data.miLista)) return data.miLista;
+        return null;
+    },
+
+    leerResumenBackup(jsonString) {
+        try {
+            const lista = this._listaDeBackup(JSON.parse(jsonString));
+            if (!lista) return null;
+            const ids = new Set(lista.filter(i => i && i.id != null && i.titulo).map(i => i.id));
+            return { total: ids.size };
+        } catch (e) {
+            return null;
+        }
+    },
+
     exportarDatos() {
         const data = {
-            version: 2,
+            app: 'Newali',
+            version: 3,
             fecha: new Date().toISOString(),
             miLista: AppState.miLista,
             extras: {},
@@ -81,15 +132,22 @@ const Storage = {
     importarDatos(jsonString) {
         try {
             const data = JSON.parse(jsonString);
-            if (!data.miLista || !Array.isArray(data.miLista)) {
+            const crudos = this._listaDeBackup(data);
+            if (!crudos) {
                 throw new Error('Formato inválido');
             }
-            AppState.miLista = data.miLista.map(item => ({
-                ...item,
-                estado: item.estado || (item.visto ? CONFIG.ESTADOS.VISTO : CONFIG.ESTADOS.PENDIENTE),
-                tipo: item.tipo || null,
-                statusAPI: item.statusAPI || null
-            }));
+
+            const vistos = new Set();
+            const normalizados = [];
+            for (const item of crudos) {
+                if (!item || item.id == null || !item.titulo) continue;
+                if (vistos.has(item.id)) continue;
+                vistos.add(item.id);
+                normalizados.push(this._normalizarItem(item));
+            }
+
+            this._limpiarExtras();
+            AppState.miLista = normalizados;
             this.guardarLista();
             if (data.extras) {
                 Object.entries(data.extras).forEach(([id, extras]) => {

@@ -1,6 +1,7 @@
 const CONFIG = {
     ITEMS_GRID: 24,
     ITEMS_LISTA: 30,
+    ITEMS_EMISION: 20,
     API_BASE: 'https://api.jikan.moe/v4',
     DEBOUNCE_MS: 400,
     TOAST_DURATION: 3000,
@@ -22,7 +23,8 @@ const CONFIG = {
         VISTO: 'visto',
         PENDIENTE: 'pendiente',
         VIENDO: 'viendo',
-        EN_COLA: 'en_cola'
+        EN_COLA: 'en_cola',
+        DROP: 'drop'
     },
     TIPOS: {
         ANIME: 'anime',
@@ -31,6 +33,6 @@ const CONFIG = {
     STATUS_API: {
         EN_EMISION: 'Currently Airing',
         FINALIZADO: 'Finished Airing',
-        NUEVA_TEMPORADA: 'Not yet aired'
+        PROXIMAMENTE: 'Not yet aired'
     }
 };

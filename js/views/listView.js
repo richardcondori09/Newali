@@ -36,24 +36,11 @@ const ListView = {
         Storage.guardarLista();
     },
 
-    cambiarTipo(idx, tipo) {
+    cambiarEstado(idx, nuevoEstado) {
         const anime = AppState.miLista[idx];
-        anime.tipo = anime.tipo === tipo ? null : tipo;
-        Storage.guardarLista();
-        Router.renderVista();
-    },
-
-    cambiarEstado(idx) {
-        const anime = AppState.miLista[idx];
-        if (anime.statusAPI === CONFIG.STATUS_API.EN_EMISION && anime.estado === CONFIG.ESTADOS.VIENDO) {
-            anime.estado = CONFIG.ESTADOS.PENDIENTE;
-        } else if (anime.statusAPI === CONFIG.STATUS_API.EN_EMISION) {
-            anime.estado = CONFIG.ESTADOS.VIENDO;
-        } else {
-            const estados = [CONFIG.ESTADOS.PENDIENTE, CONFIG.ESTADOS.VIENDO, CONFIG.ESTADOS.EN_COLA, CONFIG.ESTADOS.VISTO];
-            const currentIdx = estados.indexOf(anime.estado);
-            anime.estado = estados[(currentIdx + 1) % estados.length];
-        }
+        const validos = [CONFIG.ESTADOS.PENDIENTE, CONFIG.ESTADOS.VIENDO, CONFIG.ESTADOS.VISTO, CONFIG.ESTADOS.DROP, CONFIG.ESTADOS.EN_COLA];
+        if (!validos.includes(nuevoEstado)) return;
+        anime.estado = nuevoEstado;
         anime.visto = anime.estado === CONFIG.ESTADOS.VISTO;
         if (anime.estado === CONFIG.ESTADOS.EN_COLA && !anime.colaOrden) {
             anime.colaOrden = Date.now();
@@ -61,6 +48,14 @@ const ListView = {
         if (anime.estado !== CONFIG.ESTADOS.EN_COLA) {
             anime.colaOrden = null;
         }
+        Storage.guardarLista();
+        Router.renderVista();
+    },
+
+    cambiarStatus(idx, nuevoStatus) {
+        const validos = [CONFIG.STATUS_API.EN_EMISION, CONFIG.STATUS_API.FINALIZADO, CONFIG.STATUS_API.PROXIMAMENTE];
+        if (!validos.includes(nuevoStatus)) return;
+        AppState.miLista[idx].statusAPI = nuevoStatus;
         Storage.guardarLista();
         Router.renderVista();
     },
@@ -79,12 +74,6 @@ const ListView = {
         Router.renderVista();
     },
 
-    toggleCrunchy(idx) {
-        AppState.miLista[idx].crunchy = !AppState.miLista[idx].crunchy;
-        Storage.guardarLista();
-        Router.renderVista();
-    },
-
     cambiarRating(idx, value) {
         AppState.miLista[idx].rating = parseFloat(value);
         Storage.guardarLista();
@@ -92,16 +81,20 @@ const ListView = {
     },
 
     eliminar(idx) {
-        if (confirm('¿Eliminar anime?')) {
-            const titulo = AppState.miLista[idx].titulo;
-            AppState.miLista.splice(idx, 1);
-            Storage.guardarLista();
-            AppState.busquedaActual = '';
-            const input = document.getElementById('searchInput');
-            if (input) input.value = '';
-            Router.renderVista();
-            mostrarNotificacion(`"${titulo}" eliminado`, 'error');
-        }
+        const anime = AppState.miLista[idx];
+        if (!anime) return;
+        ConfirmModal.mostrarEliminar(anime, () => this._eliminarConfirmado(idx));
+    },
+
+    _eliminarConfirmado(idx) {
+        const titulo = AppState.miLista[idx].titulo;
+        AppState.miLista.splice(idx, 1);
+        Storage.guardarLista();
+        AppState.busquedaActual = '';
+        const input = document.getElementById('searchInput');
+        if (input) input.value = '';
+        Router.renderVista();
+        mostrarNotificacion(`"${titulo}" eliminado`, 'error');
     },
 
     sorteo() {

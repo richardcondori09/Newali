@@ -7,12 +7,10 @@ const Filters = {
                     ${this.renderToggle('visto', 'Vistos')}
                     ${this.renderToggle('pendiente', 'Pendientes')}
                     ${this.renderToggle('viendo', 'Viendo')}
+                    ${this.renderToggle('drop', 'Drop')}
                     <span class="filters-separator"></span>
                     ${this.renderChip('enEmision', 'En Emisión', 'bi-broadcast')}
                     ${this.renderChip('finalizado', 'Finalizado', 'bi-check-circle')}
-                    <span class="filters-separator"></span>
-                    ${this.renderChip('anime', 'Anime', 'bi-tv')}
-                    ${this.renderChip('pelicula', 'Película', 'bi-film')}
                 </div>
 
                 <div class="d-flex align-items-center gap-2 flex-wrap">
@@ -41,7 +39,7 @@ const Filters = {
                             <i class="bi bi-three-dots-vertical"></i>
                         </button>
                         <ul class="dropdown-menu dropdown-menu-dark dropdown-menu-end">
-                            <li><a class="dropdown-item" onclick="Storage.exportarDatos(); Filters.descargarExport()"><i class="bi bi-download"></i> Exportar Lista</a></li>
+                            <li><a class="dropdown-item" onclick="Filters.descargarExport()"><i class="bi bi-download"></i> Exportar Lista</a></li>
                             <li><a class="dropdown-item" onclick="document.getElementById('importFile').click()"><i class="bi bi-upload"></i> Importar Lista</a></li>
                         </ul>
                     </div>
@@ -108,7 +106,8 @@ const Filters = {
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `anilist_backup_${new Date().toISOString().slice(0, 10)}.json`;
+        const fecha = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+        a.download = `newali_backup_${fecha}.json`;
         a.click();
         URL.revokeObjectURL(url);
         mostrarNotificacion('Lista exportada correctamente', 'success');
@@ -119,13 +118,32 @@ const Filters = {
         if (!file) return;
         const reader = new FileReader();
         reader.onload = (e) => {
-            const success = Storage.importarDatos(e.target.result);
-            if (success) {
-                mostrarNotificacion('Lista importada correctamente', 'success');
-                Router.renderVista();
-            } else {
+            const jsonString = e.target.result;
+            const resumen = Storage.leerResumenBackup(jsonString);
+            if (!resumen) {
                 mostrarNotificacion('Error al importar: formato inválido', 'error');
+                return;
             }
+
+            const nombreArchivo = file.name.replace(/[<>&"]/g, '');
+            ConfirmModal.mostrar({
+                titulo: 'Importar lista',
+                cuerpoHTML: `
+                    <p class="confirm-text">El archivo <strong>${nombreArchivo}</strong> contiene <strong>${resumen.total} animes</strong>.</p>
+                    <p class="confirm-text mt-2">Se reemplazará tu lista actual por la del respaldo. Esta acción no se puede deshacer.</p>
+                `,
+                okTexto: '<i class="bi bi-upload"></i> Importar',
+                onConfirm: () => {
+                    const success = Storage.importarDatos(jsonString);
+                    if (success) {
+                        AppState.paginaActual = 1;
+                        mostrarNotificacion('Lista importada correctamente', 'success');
+                        Router.renderVista();
+                    } else {
+                        mostrarNotificacion('Error al importar: formato inválido', 'error');
+                    }
+                }
+            });
         };
         reader.readAsText(file);
         input.value = '';
@@ -146,12 +164,13 @@ const Filters = {
                 );
             }
         } else {
-            const togglesActivos = f.visto || f.pendiente || f.viendo;
+            const togglesActivos = f.visto || f.pendiente || f.viendo || f.drop;
             if (togglesActivos) {
                 lista = lista.filter(a => {
                     if (f.visto && a.estado === CONFIG.ESTADOS.VISTO) return true;
                     if (f.pendiente && a.estado === CONFIG.ESTADOS.PENDIENTE) return true;
                     if (f.viendo && a.estado === CONFIG.ESTADOS.VIENDO) return true;
+                    if (f.drop && a.estado === CONFIG.ESTADOS.DROP) return true;
                     return false;
                 });
             }
@@ -165,14 +184,6 @@ const Filters = {
                 });
             }
 
-            const chipsTipoActivos = f.anime || f.pelicula;
-            if (chipsTipoActivos) {
-                lista = lista.filter(a => {
-                    if (f.anime && a.tipo === CONFIG.TIPOS.ANIME) return true;
-                    if (f.pelicula && a.tipo === CONFIG.TIPOS.PELICULA) return true;
-                    return false;
-                });
-            }
         }
 
         switch (AppState.ordenActual) {

@@ -1,110 +1,126 @@
 const AiringView = {
     cargando: false,
-    paginaActual: 1,
-    totalPaginas: 1,
+    tab: 'emision',
+    cachePorTab: {},
 
-    async render(container) {
-        let html = `
+    renderHeader(total) {
+        const titulo = this.tab === 'proximamente' ? 'Próximamente' : 'En emisión';
+        const countPill = (total !== null && total !== undefined)
+            ? `<span class="airing-count">${total} títulos</span>` : '';
+        const activeEmision = this.tab === 'emision' ? 'active' : '';
+        const activeProximo = this.tab === 'proximamente' ? 'active' : '';
+
+        return `
             <div class="airing-header mb-4">
-                <h2 class="text-white fw-bold"><i class="bi bi-broadcast text-orange"></i> Animes en Emisión - Temporada Actual</h2>
+                <div class="airing-eyebrow">TEMPORADA</div>
+                <div class="d-flex align-items-center gap-3 flex-wrap">
+                    <h1 class="airing-titulo text-white fw-bold mb-0">${titulo}</h1>
+                    ${countPill}
+                </div>
+                <p class="airing-sub mb-0 mt-1">Animes de la temporada consultados desde AniList.</p>
+                <div class="d-flex align-items-center gap-2 flex-wrap mt-3">
+                    <button class="btn-tab-temporada ${activeEmision}" onclick="AiringView.cambiarTab('emision')">En Emisión</button>
+                    <button class="btn-tab-temporada ${activeProximo}" onclick="AiringView.cambiarTab('proximamente')">Próximamente</button>
+                    <button class="btn btn-dark-custom btn-refresh ms-auto" onclick="AiringView.refrescar()" title="Volver a consultar AniList" ${this.cargando ? 'disabled' : ''}>
+                        <i class="bi bi-arrow-clockwise"></i> Actualizar
+                    </button>
+                </div>
             </div>
         `;
+    },
+
+    async render(container) {
+        const cacheada = this.cachePorTab[this.tab];
 
         if (this.cargando) {
-            html += `<div class="text-center py-5"><div class="spinner-border text-orange" role="status"></div><p class="text-secondary mt-3">Cargando temporada...</p></div>`;
-            container.innerHTML = html;
+            container.innerHTML = this.renderHeader(cacheada?.length ?? null) +
+                `<div class="text-center py-5"><div class="spinner-border text-orange" role="status"></div><p class="text-secondary mt-3">Consultando AniList...</p></div>`;
             return;
         }
 
-        if (AppState.temporadaActual.length === 0) {
+        if (!cacheada) {
             this.cargando = true;
-            container.innerHTML = html;
+            container.innerHTML = this.renderHeader(null) +
+                `<div class="text-center py-5"><div class="spinner-border text-orange" role="status"></div><p class="text-secondary mt-3">Consultando AniList...</p></div>`;
             try {
-                const { animes, pagination } = await API.obtenerTemporadaActual(this.paginaActual);
-                AppState.temporadaActual = this.filtrarRepetidos(animes);
-                this.totalPaginas = pagination.last_visible_page;
+                this.cachePorTab[this.tab] = await API.obtenerTemporadaAnilist(this.tab);
+                AppState.temporadaActual = this.cachePorTab[this.tab];
             } catch (e) {
-                container.innerHTML = html + `<div class="text-center py-5 text-secondary"><h3>Error al cargar la temporada. Intenta de nuevo.</h3></div>`;
                 this.cargando = false;
+                container.innerHTML = this.renderHeader(null) +
+                    `<div class="text-center py-5 text-secondary"><h3>Error al cargar la temporada. Intenta de nuevo.</h3>
+                    <button class="btn btn-dark-custom mt-2" onclick="AiringView.refrescar()"><i class="bi bi-arrow-clockwise"></i> Reintentar</button></div>`;
                 return;
             }
             this.cargando = false;
         }
 
-        html += `<div class="grid-container grid-emision">`;
-        AppState.temporadaActual.forEach(anime => {
-            html += AnimeCard.renderEmision(anime);
-        });
-        html += '</div>';
+        const lista = this.cachePorTab[this.tab];
+        AppState.temporadaActual = lista;
 
-        if (this.totalPaginas > 1) {
-            html += `<div class="season-pagination d-flex justify-content-center gap-2 mt-4 mb-5">`;
-            for (let i = 1; i <= Math.min(this.totalPaginas, 5); i++) {
-                const active = i === this.paginaActual ? 'active' : '';
-                html += `<button class="btn btn-dark-custom ${active}" onclick="AiringView.cargarPagina(${i})">${i}</button>`;
-            }
-            html += `</div>`;
+        const start = (AppState.paginaActual - 1) * CONFIG.ITEMS_EMISION;
+        const listaPaginada = lista.slice(start, start + CONFIG.ITEMS_EMISION);
+
+        let html = this.renderHeader(lista.length);
+
+        if (listaPaginada.length === 0) {
+            html += `<div class="text-center text-secondary w-100 py-5"><h3>👻 Nada por aquí...</h3></div>`;
+        } else {
+            html += `<div class="grid-container grid-emision">`;
+            listaPaginada.forEach(anime => {
+                html += AnimeCard.renderEmision(anime);
+            });
+            html += '</div>';
         }
 
+        html += Pagination.render(lista.length, CONFIG.ITEMS_EMISION);
         container.innerHTML = html;
     },
 
-    filtrarRepetidos(animes) {
-        const vistos = new Set();
-        return animes.filter(anime => {
-            if (vistos.has(anime.mal_id)) {
-                return false;
-            }
-            vistos.add(anime.mal_id);
-            return true;
-        });
-    },
-
-    async cargarPagina(page) {
-        this.paginaActual = page;
-        AppState.temporadaActual = [];
-        await this.render(document.getElementById('mainContent'));
+    cambiarTab(tab) {
+        if (this.tab === tab) return;
+        this.tab = tab;
+        AppState.paginaActual = 1;
+        Router.renderVista();
         window.scrollTo({ top: 0, behavior: 'smooth' });
     },
 
-    async cambiarEstadoEmision(malId, estadoActual) {
+    async refrescar() {
+        if (this.cargando) return;
+        delete this.cachePorTab[this.tab];
+        AppState.temporadaActual = [];
+        AppState.paginaActual = 1;
+        await this.render(document.getElementById('mainContent'));
+        if (this.cachePorTab[this.tab]) {
+            mostrarNotificacion('Temporada actualizada desde AniList', 'success');
+        }
+    },
+
+    agregarALista(malId) {
         const animeAPI = AppState.temporadaActual.find(a => a.mal_id === malId);
         if (!animeAPI) return;
 
-        const nuevoEstado = estadoActual === CONFIG.ESTADOS.VIENDO
-            ? CONFIG.ESTADOS.PENDIENTE
-            : CONFIG.ESTADOS.VIENDO;
-
-        const extras = Storage.cargarExtras(malId);
-        extras.estado = nuevoEstado;
-        Storage.guardarExtras(malId, extras);
-
-        const yaEnLista = AppState.miLista.some(a => a.id === malId);
-        if (!yaEnLista) {
-            const item = {
-                id: malId,
-                titulo: animeAPI.title,
-                alt: '',
-                imagen: animeAPI.images.jpg.large_image_url || animeAPI.images.jpg.image_url,
-                estado: nuevoEstado,
-                visto: false,
-                crunchy: false,
-                rating: null,
-                tipo: CONFIG.TIPOS.ANIME,
-                statusAPI: animeAPI.status || null,
-                fechaAgregado: Date.now()
-            };
-            AppState.miLista.push(item);
-            Storage.guardarLista();
-            mostrarNotificacion(`"${animeAPI.title}" agregado a tu lista`, 'success');
-        } else {
-            const idx = AppState.miLista.findIndex(a => a.id === malId);
-            AppState.miLista[idx].estado = nuevoEstado;
-            AppState.miLista[idx].visto = false;
-            Storage.guardarLista();
-            mostrarNotificacion(`Estado actualizado`, 'success');
+        if (AppState.miLista.some(a => a.id === malId)) {
+            mostrarNotificacion(`"${animeAPI.title}" ya está en tu lista`, 'error');
+            return;
         }
 
+        AppState.miLista.push({
+            id: malId,
+            titulo: animeAPI.title,
+            alt: '',
+            imagen: animeAPI.images.jpg.large_image_url || animeAPI.images.jpg.image_url,
+            estado: CONFIG.ESTADOS.PENDIENTE,
+            visto: false,
+            rating: null,
+            tipo: obtenerTipoAnime(animeAPI),
+            anio: animeAPI.year || null,
+            episodios: animeAPI.episodes || null,
+            statusAPI: animeAPI.status || CONFIG.STATUS_API.FINALIZADO,
+            fechaAgregado: Date.now()
+        });
+        Storage.guardarLista();
+        mostrarNotificacion(`"${animeAPI.title}" agregado a tu lista`, 'success');
         this.render(document.getElementById('mainContent'));
     }
 };

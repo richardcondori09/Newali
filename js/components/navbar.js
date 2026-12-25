@@ -4,7 +4,7 @@ const Navbar = {
         nav.innerHTML = `
             <div class="navbar-inner">
                 <div class="navbar-brand" onclick="Router.navegarA(CONFIG.VISTAS.LISTA)">
-                    <span class="text-orange">MY</span> ANIME LIST
+                    <span class="text-orange">NEW</span><span class="brand-cyan">ALI</span>
                 </div>
                 <div class="navbar-tabs">
                     <button class="nav-tab ${AppState.vistaActual === CONFIG.VISTAS.LISTA ? 'active' : ''}" 
@@ -24,7 +24,7 @@ const Navbar = {
                     <div class="search-container position-relative">
                         <span class="search-icon"><i class="bi bi-search"></i></span>
                         <input type="text" id="searchInput" class="form-control search-input" 
-                               placeholder="Buscar o agregar nuevo anime..." autocomplete="off">
+                               placeholder="Buscar y agregar" autocomplete="off">
                         <div id="autocompleteBox" class="autocomplete-box"></div>
                     </div>
                 </div>

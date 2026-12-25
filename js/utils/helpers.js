@@ -29,11 +29,21 @@ function obtenerStatusTag(status) {
             return { label: 'En Emisión', class: 'tag-emision', icon: 'bi-broadcast' };
         case CONFIG.STATUS_API.FINALIZADO:
             return { label: 'Finalizado', class: 'tag-finalizado', icon: 'bi-check-circle' };
-        case CONFIG.STATUS_API.NUEVA_TEMPORADA:
-            return { label: 'Nueva Temporada', class: 'tag-nueva-temp', icon: 'bi-stars' };
+        case CONFIG.STATUS_API.PROXIMAMENTE:
+            return { label: 'Próximamente', class: 'tag-nueva-temp', icon: 'bi-stars' };
         default:
             return null;
     }
+}
+
+function obtenerMetaTexto(anime) {
+    if (!anime) return '';
+    const partes = [];
+    if (anime.tipo === CONFIG.TIPOS.PELICULA) partes.push('PELÍCULA');
+    else if (anime.tipo) partes.push('ANIME');
+    if (anime.anio) partes.push(anime.anio);
+    if (anime.episodios) partes.push(`${anime.episodios} eps`);
+    return partes.join(' ');
 }
 
 function obtenerTipoTag(tipo) {

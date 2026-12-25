@@ -2,6 +2,8 @@ const Search = {
     init() {
         const input = document.getElementById('searchInput');
         if (!input) return;
+        input.placeholder = 'Buscar y agregar';
+        input.value = '';
 
         document.addEventListener('click', (event) => {
             const box = document.getElementById('autocompleteBox');
@@ -38,15 +40,12 @@ const Search = {
                 resultados.forEach(anime => {
                     const item = document.createElement('div');
                     item.classList.add('autocomplete-item');
-                    const year = anime.year ? `(${anime.year})` : '';
                     const thumbUrl = anime.images.jpg.small_image_url || anime.images.jpg.image_url;
 
                     item.innerHTML = `
                         <img src="${thumbUrl}" class="autocomplete-thumb" alt="img">
-                        <div>
-                            <div style="line-height:1.2; margin-bottom:2px;">${anime.title}</div>
-                            <small class="text-secondary" style="font-size:0.75rem">${year}</small>
-                        </div>
+                        <span class="autocomplete-title" title="${anime.title}">${anime.title}</span>
+                        <span class="autocomplete-add"><i class="bi bi-plus-lg"></i></span>
                     `;
 
                     item.onclick = () => this.seleccionarAnime(anime);
@@ -79,7 +78,9 @@ const Search = {
             }
             mostrarNotificacion(`"${anime.title}" ya está en tu lista`, 'error');
         } else {
-            this.agregarAnime(anime);
+            if (box) box.style.display = 'none';
+            ConfirmModal.mostrarAgregar(anime, () => this.agregarAnime(anime));
+            return;
         }
 
         if (box) box.style.display = 'none';
@@ -94,10 +95,11 @@ const Search = {
             imagen: anime.images.jpg.large_image_url || anime.images.jpg.image_url,
             estado: CONFIG.ESTADOS.PENDIENTE,
             visto: false,
-            crunchy: false,
             rating: null,
-            tipo: CONFIG.TIPOS.ANIME,
-            statusAPI: anime.status || null,
+            tipo: obtenerTipoAnime(anime),
+            anio: anime.year || null,
+            episodios: anime.episodes || null,
+            statusAPI: anime.status || CONFIG.STATUS_API.FINALIZADO,
             fechaAgregado: Date.now()
         };
 

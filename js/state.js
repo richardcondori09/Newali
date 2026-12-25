@@ -9,10 +9,9 @@ const AppState = {
         visto: false,
         pendiente: false,
         viendo: false,
+        drop: false,
         enEmision: false,
-        finalizado: false,
-        anime: false,
-        pelicula: false
+        finalizado: false
     },
     temporadaActual: [],
     enSorteo: false
